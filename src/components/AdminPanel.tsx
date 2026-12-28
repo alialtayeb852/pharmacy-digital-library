@@ -35,12 +35,15 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
   const [uploading, setUploading] = useState(false)
 
   const refresh = async () => {
-    const [nextDepartments, nextCourses] = await Promise.all([
+    const [nextDepartments, nextCourses, nextFiles] = await Promise.all([
       db.departments.orderBy('createdAt').toArray(),
       db.courses.orderBy('createdAt').toArray(),
+      db.academicFiles.orderBy('createdAt').reverse().toArray(),
     ])
     setDepartments(nextDepartments)
     setCourses(nextCourses)
+    setAcademicFiles(nextFiles)
+    if (!fileCourseId && nextCourses[0]) setFileCourseId(nextCourses[0].id)
     if (!departmentId && nextDepartments[0]) setDepartmentId(nextDepartments[0].id)
     if (!courseDepartment && nextDepartments[0]) setCourseDepartment(nextDepartments[0].id)
   }
