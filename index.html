@@ -6,9 +6,48 @@
     <meta name="theme-color" content="#087f5b" />
     <meta name="description" content="المكتبة الرقمية لكلية الصيدلة - جامعة الجزيرة" />
     <title>المكتبة الرقمية | كلية الصيدلة</title>
+    <style>
+      #boot-fallback{max-width:900px;margin:36px auto;padding:28px 22px;font-family:Arial,sans-serif;color:#18352e;background:#f5f8f6;min-height:75vh}
+      #boot-fallback .panel{background:#fff;border:1px solid #dce9e1;border-radius:18px;padding:24px}
+      #boot-fallback h1{color:#087f5b;margin-top:0}
+      #boot-fallback p{line-height:1.8}
+      #boot-fallback .semesters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}
+      #boot-fallback .semesters span{background:#e8f5ee;padding:14px;border-radius:10px}
+      #boot-fallback .diagnostic{display:none;margin-top:16px;padding:12px;background:#fff1f0;color:#9b2424;border-radius:9px;overflow-wrap:anywhere;font-size:12px;direction:ltr;text-align:left}
+      html.app-ready #boot-fallback{display:none}
+      @media(min-width:700px){#boot-fallback .semesters{grid-template-columns:repeat(5,minmax(0,1fr))}}
+    </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <section id="boot-fallback" aria-live="polite">
+      <div class="panel">
+        <h1>المكتبة الرقمية لكلية الصيدلة</h1>
+        <p>جامعة الجزيرة — بوابتك للوصول إلى المحتوى الأكاديمي.</p>
+        <p>هذه شاشة احتياطية. إذا استمر ظهورها، فهذا يعني أن التطبيق التفاعلي لم يكتمل تشغيله بعد.</p>
+        <div class="semesters">
+          <span>السمستر الأول</span><span>السمستر الثاني</span><span>السمستر الثالث</span><span>السمستر الرابع</span><span>السمستر الخامس</span>
+          <span>السمستر السادس</span><span>السمستر السابع</span><span>السمستر الثامن</span><span>السمستر التاسع</span><span>السمستر العاشر</span>
+        </div>
+        <div id="boot-diagnostic" class="diagnostic"></div>
+      </div>
+    </section>
+    <script>
+      (function () {
+        var box = document.getElementById('boot-diagnostic');
+        function showError(message) {
+          box.style.display = 'block';
+          box.textContent = 'Application startup error: ' + String(message);
+        }
+        window.addEventListener('error', function (event) {
+          showError(event.message || event.target && (event.target.src || event.target.href) || 'Unknown loading error');
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          showError(event.reason && (event.reason.stack || event.reason.message) || event.reason || 'Unhandled promise rejection');
+        });
+      })();
+    </script>
+    <script type="module" crossorigin src="/pharmacy-digital-library/assets/index-BmU8Grc6.js"></script>
+    <link rel="stylesheet" crossorigin href="/pharmacy-digital-library/assets/index-CXBBFDTs.css">
   </body>
 </html>
