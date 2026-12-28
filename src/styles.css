@@ -80,3 +80,20 @@ footer{border-top:1px solid #e5ede8;display:flex;justify-content:space-between;p
 .resource-group{margin-top:20px}.resource-group h3{font-size:15px;color:#087f5b;border-bottom:1px solid #e1ebe4;padding-bottom:9px}.student-file-row{padding:13px 0}.student-file-row>svg{color:#0b956a;flex:none}
 .dark .pending-file-list{background:#1c3026;border-color:#304b3a;color:#c6dbce}.dark .pending-file-list>div,.dark .admin-file-row,.dark .student-file-row{border-color:#30463a}.dark .admin-file-info strong,.dark .student-file-row strong{color:#dcece3}.dark .admin-file-row>div button,.dark .student-file-row button{background:#172520;border-color:#3b5145;color:#a9d7ba}.dark .course-resources{background:#1b2b24;border-color:#30463a}.dark .resource-group h3{border-color:#30463a}
 @media(max-width:600px){.admin-file-row{align-items:flex-start;flex-wrap:wrap}.admin-file-info{width:calc(100% - 45px)}.admin-file-row>div{margin-inline-start:42px}}
+
+
+/* File editing and version archive */
+.admin-file-entry{border-top:1px solid #e6eee8}
+.admin-file-entry .admin-file-row{border-top:0}
+.admin-file-editor{margin:0 0 13px 43px;padding:14px;background:#eef6f0;border:1px solid #dcebe0;border-radius:10px}
+.admin-file-editor label{display:block;font-size:10px;font-weight:700;color:#597468;margin:9px 0 5px}
+.admin-file-editor input,.admin-file-editor select{display:block;width:100%;min-width:0;border:1px solid #dce8e0;background:#fff;border-radius:8px;padding:9px 10px;font:inherit;font-size:11px;color:#24483a}
+.archived-file-label{color:#a07828!important;font-weight:700}
+.file-replacement{margin-top:13px;padding-top:12px;border-top:1px dashed #cbded1}
+.file-replacement small{display:block;margin-top:7px;color:#597468;font-size:10px;overflow-wrap:anywhere}
+.file-replacement button{margin-top:9px}
+.dark .admin-file-entry{border-color:#30463a}
+.dark .admin-file-editor{background:#1c3026;border-color:#304b3a}
+.dark .admin-file-editor label,.dark .file-replacement small{color:#c6dbce}
+.dark .admin-file-editor input,.dark .admin-file-editor select{background:#172520;color:#e4f1ea;border-color:#3b5145}
+@media(max-width:600px){.admin-file-editor{margin-inline-start:0}}
