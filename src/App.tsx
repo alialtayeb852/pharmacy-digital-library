@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Search, Sun, Moon, Languages, GraduationCap, LibraryBig, FlaskConical, BookMarked, ArrowLeft, Settings, ArrowRight } from 'lucide-react'
+import { BookOpen, Search, Sun, Moon, Languages, GraduationCap, LibraryBig, FlaskConical, BookMarked, ArrowLeft, Settings, ArrowRight, Download, Eye, FileText } from 'lucide-react'
 import { semesters } from './data/semesters'
 import { db } from './db/database'
 import AdminPanel from './components/AdminPanel'
-import type { Course, Department, Language } from './types/library'
+import type { AcademicFile, Course, Department, Language } from './types/library'
 
 export default function App() {
   useEffect(() => {
@@ -15,14 +15,17 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [admin, setAdmin] = useState(false)
   const [selectedSemester, setSelectedSemester] = useState<number | null>(null)
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
+  const [academicFiles, setAcademicFiles] = useState<AcademicFile[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const isArabic = language === 'ar'
 
   const refreshAcademicData = async () => {
-    const [d, c] = await Promise.all([db.departments.toArray(), db.courses.toArray()])
+    const [d, c, files] = await Promise.all([db.departments.toArray(), db.courses.toArray(), db.academicFiles.orderBy('createdAt').reverse().toArray()])
     setDepartments(d)
     setCourses(c)
+    setAcademicFiles(files)
   }
 
   useEffect(() => { void refreshAcademicData() }, [admin])
@@ -41,6 +44,15 @@ export default function App() {
   }
 
   const selectedCourses = courses.filter(course => course.semesterId === selectedSemester)
+  const selectedCourse = courses.find(course => course.id === selectedCourseId)
+  const courseFiles = academicFiles.filter(file => file.courseId === selectedCourseId)
+  const categoryTitle = (category: AcademicFile['category']) => ({ lecture: isArabic ? 'محاضرات نظرية' : 'Lectures', practical: isArabic ? 'محاضرات عملية' : 'Practical lectures', book: isArabic ? 'الكتب' : 'Books', reference: isArabic ? 'المراجع والمصادر الإضافية' : 'References and extra resources' })[category]
+  const openAcademicFile = (file: AcademicFile, download = false) => {
+    const url = URL.createObjectURL(file.blob)
+    if (download) { const a = document.createElement('a'); a.href = url; a.download = file.fileName; a.click() }
+    else window.open(url, '_blank', 'noopener,noreferrer')
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+  }
   const departmentName = (id: string) => {
     const department = departments.find(item => item.id === id)
     return department ? (isArabic ? department.nameAr : department.nameEn) : ''
@@ -79,7 +91,7 @@ export default function App() {
             <section className="semester-grid">
               {visibleSemesters.map((semester) => {
                 const count = courses.filter(course => course.semesterId === semester.id).length
-                return <button className="semester-card" key={semester.id} onClick={() => setSelectedSemester(semester.id)}>
+                return <button className="semester-card" key={semester.id} onClick={() => { setSelectedSemester(semester.id); setSelectedCourseId(null) }}>
                   <span className="semester-icon"><LibraryBig size={23}/></span>
                   <span className="semester-number">{isArabic ? 'السمستر' : 'SEMESTER'} {semester.number.toString().padStart(2, '0')}</span>
                   <strong>{isArabic ? semester.titleAr : semester.titleEn}</strong>
@@ -91,15 +103,25 @@ export default function App() {
             {visibleSemesters.length === 0 && <div className="empty-state">{isArabic ? 'ما لقينا سمستر مطابق للبحث.' : 'No matching semester found.'}</div>}
             <section className="info-strip"><div className="info-icon"><BookOpen size={22}/></div><div><strong>{isArabic ? 'مكتبتك الأكاديمية تتطور معك' : 'A library that grows with you'}</strong><p>{isArabic ? 'نعمل على تجهيز تجربة بسيطة وسريعة للوصول إلى المحتوى الدراسي.' : 'We are building a simple, fast experience for accessing your study resources.'}</p></div></section>
           </> : <>
-            <div className="academic-back"><button className="back-button" onClick={() => setSelectedSemester(null)}><ArrowRight size={17}/>{isArabic ? 'كل السمسترات' : 'All semesters'}</button></div>
-            <section className="section-heading academic-title"><div><span className="section-kicker">{isArabic ? 'المحتوى الأكاديمي' : 'ACADEMIC CONTENT'}</span><h2>{isArabic ? `مقررات ${semesters.find(s => s.id === selectedSemester)?.titleAr}` : `Courses · Semester ${selectedSemester}`}</h2><p>{isArabic ? 'المقررات مصنفة حسب الأقسام الأكاديمية.' : 'Courses organized by academic departments.'}</p></div></section>
-            {departments.length === 0 ? <div className="empty-state">{isArabic ? 'لم تتم إضافة أقسام أو مقررات بعد. ستظهر المواد هنا عند إضافتها من الإدارة.' : 'No departments or courses have been added yet. They will appear here once created by the administrator.'}</div> :
+            <div className="academic-back"><button className="back-button" onClick={() => { if (selectedCourseId) setSelectedCourseId(null); else setSelectedSemester(null) }}><ArrowRight size={17}/>{selectedCourseId ? (isArabic ? 'كل مقررات السمستر' : 'All semester courses') : (isArabic ? 'كل السمسترات' : 'All semesters')}</button></div>
+            <section className="section-heading academic-title"><div><span className="section-kicker">{isArabic ? 'المحتوى الأكاديمي' : 'ACADEMIC CONTENT'}</span><h2>{selectedCourse ? (isArabic ? selectedCourse.nameAr : selectedCourse.nameEn) : (isArabic ? `مقررات ${semesters.find(s => s.id === selectedSemester)?.titleAr}` : `Courses · Semester ${selectedSemester}`)}</h2><p>{isArabic ? 'المقررات مصنفة حسب الأقسام الأكاديمية.' : 'Courses organized by academic departments.'}</p></div></section>
+            {selectedCourse ? (
+              <section className="course-resources">
+                <p>{isArabic ? selectedCourse.descriptionAr : selectedCourse.descriptionEn}</p>
+                {(['lecture','practical','book','reference'] as const).map(category => {
+                  const items = courseFiles.filter(file => file.category === category)
+                  if (!items.length) return null
+                  return <div className="resource-group" key={category}><h3>{categoryTitle(category)}</h3>{items.map(file => <div className="student-file-row" key={file.id}><FileText size={19}/><span><strong>{file.title}</strong><small>{file.fileName} · {(file.fileSize / (1024 * 1024)).toFixed(2)} MB</small></span><button onClick={() => openAcademicFile(file)} title={isArabic ? 'معاينة' : 'Preview'}><Eye size={17}/></button><button onClick={() => openAcademicFile(file,true)} title={isArabic ? 'تنزيل' : 'Download'}><Download size={17}/></button></div>)}</div>
+                })}
+                {courseFiles.length === 0 && <div className="empty-state">{isArabic ? 'لا توجد ملفات مضافة لهذا المقرر حتى الآن.' : 'No files have been added to this course yet.'}</div>}
+              </section>
+            ) : departments.length === 0 ? <div className="empty-state">{isArabic ? 'لم تتم إضافة أقسام أو مقررات بعد. ستظهر المواد هنا عند إضافتها من الإدارة.' : 'No departments or courses have been added yet. They will appear here once created by the administrator.'}</div> :
               departments.map(department => {
                 const items = selectedCourses.filter(course => course.departmentId === department.id)
                 if (!items.length) return null
-                return <section className="department-group" key={department.id}><h3>{isArabic ? department.nameAr : department.nameEn}</h3><div className="course-grid">{items.map(course => <article className="course-card" key={course.id}><span className="course-code">{course.code || (isArabic ? 'مقرر دراسي' : 'COURSE')}</span><strong>{isArabic ? course.nameAr : course.nameEn}</strong>{(isArabic ? course.descriptionAr : course.descriptionEn) && <p>{isArabic ? course.descriptionAr : course.descriptionEn}</p>}<small>{departmentName(course.departmentId)}</small></article>)}</div></section>
+                return <section className="department-group" key={department.id}><h3>{isArabic ? department.nameAr : department.nameEn}</h3><div className="course-grid">{items.map(course => <article className="course-card course-card-clickable" key={course.id} role="button" tabIndex={0} onClick={() => setSelectedCourseId(course.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setSelectedCourseId(course.id) }}><span className="course-code">{course.code || (isArabic ? 'مقرر دراسي' : 'COURSE')}</span><strong>{isArabic ? course.nameAr : course.nameEn}</strong>{(isArabic ? course.descriptionAr : course.descriptionEn) && <p>{isArabic ? course.descriptionAr : course.descriptionEn}</p>}<small>{departmentName(course.departmentId)} · {isArabic ? 'اضغط لعرض الملفات' : 'Open course files'}</small></article>)}</div></section>
               })}
-            {selectedCourses.length === 0 && departments.length > 0 && <div className="empty-state">{isArabic ? 'لا توجد مقررات مضافة لهذا السمستر حتى الآن.' : 'No courses have been added for this semester yet.'}</div>}
+            {!selectedCourse && selectedCourses.length === 0 && departments.length > 0 && <div className="empty-state">{isArabic ? 'لا توجد مقررات مضافة لهذا السمستر حتى الآن.' : 'No courses have been added for this semester yet.'}</div>}
           </>}
         </main>
       )}
