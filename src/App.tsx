@@ -45,7 +45,7 @@ export default function App() {
 
   const selectedCourses = courses.filter(course => course.semesterId === selectedSemester)
   const selectedCourse = courses.find(course => course.id === selectedCourseId)
-  const courseFiles = academicFiles.filter(file => file.courseId === selectedCourseId)
+  const courseFiles = academicFiles.filter(file => file.courseId === selectedCourseId && !file.archived)
   const categoryTitle = (category: AcademicFile['category']) => ({ lecture: isArabic ? 'محاضرات نظرية' : 'Lectures', practical: isArabic ? 'محاضرات عملية' : 'Practical lectures', book: isArabic ? 'الكتب' : 'Books', reference: isArabic ? 'المراجع والمصادر الإضافية' : 'References and extra resources' })[category]
   const openAcademicFile = (file: AcademicFile, download = false) => {
     const url = URL.createObjectURL(file.blob)
