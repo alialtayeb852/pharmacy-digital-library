@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, Building2, GraduationCap, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, GraduationCap, Pencil, Plus, Save, Trash2, X, Upload, Download, Eye, FileText } from 'lucide-react'
 import { db } from '../db/database'
-import type { Course, Department } from '../types/library'
+import type { AcademicFile, AcademicFileCategory, Course, Department } from '../types/library'
 import { semesters } from '../data/semesters'
 
 interface AdminPanelProps {
@@ -28,6 +28,11 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
   const [courseDescriptionEn, setCourseDescriptionEn] = useState('')
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [fileCourseId, setFileCourseId] = useState('')
+  const [fileCategory, setFileCategory] = useState<AcademicFileCategory>('lecture')
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [academicFiles, setAcademicFiles] = useState<AcademicFile[]>([])
+  const [uploading, setUploading] = useState(false)
 
   const refresh = async () => {
     const [nextDepartments, nextCourses] = await Promise.all([
@@ -136,6 +141,88 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
     await refresh()
   }
 
+
+  const formatSize = (bytes: number) => bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+
+  const digestFile = async (file: File) => {
+    const bytes = await file.arrayBuffer()
+    if (globalThis.crypto?.subtle) {
+      const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+      return Array.from(new Uint8Array(hash)).map(value => value.toString(16).padStart(2, '0')).join('')
+    }
+    return `${file.name}-${file.size}-${file.lastModified}`
+  }
+
+  const uploadSelectedFiles = async () => {
+    const course = courses.find(item => item.id === fileCourseId)
+    if (!course || pendingFiles.length === 0) return
+    setUploading(true)
+    let added = 0
+    let duplicates = 0
+    try {
+      for (const file of pendingFiles) {
+        const checksum = await digestFile(file)
+        const duplicate = await db.academicFiles.where('[courseId+checksum]').equals([course.id, checksum]).first()
+        if (duplicate) { duplicates++; continue }
+        await db.academicFiles.add({
+          id: makeId(),
+          courseId: course.id,
+          title: file.name.replace(/\\.[^.]+$/, ''),
+          semesterId: course.semesterId,
+          courseName: ar ? course.nameAr : course.nameEn,
+          category: fileCategory,
+          blob: file,
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type || 'application/octet-stream',
+          createdAt: Date.now(),
+          checksum,
+        })
+        added++
+      }
+      setMessage(ar
+        ? `تم رفع ${added} ملف. ${duplicates ? `تم تجاوز ${duplicates} ملف مكرر.` : ''}`
+        : `${added} file(s) uploaded. ${duplicates ? `${duplicates} duplicate(s) skipped.` : ''}`)
+      setPendingFiles([])
+      const input = document.getElementById('academic-file-input') as HTMLInputElement | null
+      if (input) input.value = ''
+      await refresh()
+    } catch (error) {
+      setMessage(ar ? 'تعذر حفظ الملفات. تحقق من مساحة التخزين وحاول مرة أخرى.' : 'Could not save files. Check available storage and try again.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const openStoredFile = (item: AcademicFile, download = false) => {
+    const url = URL.createObjectURL(item.blob)
+    if (download) {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = item.fileName
+      anchor.click()
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+  }
+
+  const deleteStoredFile = async (item: AcademicFile) => {
+    if (!window.confirm(ar ? `هل تريد حذف الملف "${item.fileName}"؟` : `Delete "${item.fileName}"?`)) return
+    await db.academicFiles.delete(item.id)
+    setMessage(ar ? 'تم حذف الملف.' : 'File deleted.')
+    await refresh()
+  }
+
+  const categoryLabel = (category: AcademicFileCategory) => ({
+    lecture: ar ? 'محاضرة نظرية' : 'Lecture',
+    practical: ar ? 'محاضرة عملية' : 'Practical',
+    book: ar ? 'كتاب' : 'Book',
+    reference: ar ? 'مرجع / مصدر إضافي' : 'Reference / extra resource',
+  })[category]
+
   const semesterCourses = courses.filter(course => course.semesterId === selectedSemester)
   const label = (item: Department) => ar ? item.nameAr : item.nameEn
 
@@ -198,6 +285,31 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
             <div className="course-list-header"><h3>{ar ? 'المقررات المسجلة' : 'Courses'}</h3><span>{semesterCourses.length}</span></div>
             {semesterCourses.length === 0 && <p className="admin-empty">{ar ? 'لا توجد مقررات في هذا السمستر بعد.' : 'No courses in this semester yet.'}</p>}
             {semesterCourses.map(item => <div className="admin-list-row" key={item.id}><span><strong>{ar ? item.nameAr : item.nameEn}</strong><small>{item.code || (ar ? 'بدون رمز' : 'No code')} · {departments.find(d => d.id === item.departmentId) ? label(departments.find(d => d.id === item.departmentId)!) : ''}</small></span><div><button onClick={() => editCourse(item)} aria-label="Edit"><Pencil size={16}/></button><button className="danger-icon" onClick={() => void deleteCourse(item)} aria-label="Delete"><Trash2 size={16}/></button></div></div>)}
+          </div>
+        </div>
+      </section>
+
+      <section className="admin-section">
+        <div className="admin-section-title"><Upload size={20}/><div><h2>{ar ? 'رفع الملفات للمقررات' : 'Upload course files'}</h2><p>{ar ? 'ارفع المحاضرات النظرية والعملية والكتب والمراجع واربطها بالمقرر مباشرة.' : 'Upload lectures, practicals, books and references directly to a course.'}</p></div></div>
+        <div className="admin-columns">
+          <div className="admin-form">
+            <h3>{ar ? 'إضافة ملفات جديدة' : 'Add new files'}</h3>
+            <label>{ar ? 'اختر المقرر' : 'Choose course'}</label>
+            <select value={fileCourseId} onChange={e => setFileCourseId(e.target.value)}><option value="">{ar ? 'اختر المقرر' : 'Select a course'}</option>{courses.map(course => <option key={course.id} value={course.id}>{ar ? course.nameAr : course.nameEn} — {ar ? semesters.find(s => s.id === course.semesterId)?.titleAr : `Semester ${course.semesterId}`}</option>)}</select>
+            <label>{ar ? 'نوع المحتوى' : 'Content type'}</label>
+            <select value={fileCategory} onChange={e => setFileCategory(e.target.value as AcademicFileCategory)}>
+              <option value="lecture">{ar ? 'محاضرة نظرية' : 'Lecture'}</option><option value="practical">{ar ? 'محاضرة عملية' : 'Practical'}</option><option value="book">{ar ? 'كتاب' : 'Book'}</option><option value="reference">{ar ? 'مرجع / مصدر إضافي' : 'Reference / extra resource'}</option>
+            </select>
+            <label>{ar ? 'اختر ملفاً أو عدة ملفات' : 'Select one or more files'}</label>
+            <input id="academic-file-input" type="file" multiple accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.zip,.rar,.txt,.jpg,.jpeg,.png" onChange={e => setPendingFiles(Array.from(e.target.files ?? []))}/>
+            {pendingFiles.length > 0 && <div className="pending-file-list"><strong>{ar ? `الملفات المختارة (${pendingFiles.length})` : `Selected files (${pendingFiles.length})`}</strong>{pendingFiles.map((file,index) => <div key={`${file.name}-${index}`}><span>{file.name}</span><small>{formatSize(file.size)}</small></div>)}<b>{ar ? 'الحجم الإجمالي: ' : 'Total size: '}{formatSize(pendingFiles.reduce((sum,file) => sum + file.size,0))}</b></div>}
+            <div className="form-actions"><button className="primary-button" type="button" disabled={!fileCourseId || !pendingFiles.length || uploading} onClick={() => void uploadSelectedFiles()}><Upload size={16}/>{uploading ? (ar ? 'جارٍ الرفع...' : 'Uploading...') : (ar ? 'رفع الملفات' : 'Upload files')}</button></div>
+            <p className="upload-hint">{ar ? 'تُحفظ الملفات داخل مساحة IndexedDB في هذا المتصفح. لا تغلق الصفحة أثناء الحفظ.' : 'Files are stored in this browser IndexedDB. Keep this page open while saving.'}</p>
+          </div>
+          <div className="admin-list">
+            <div className="course-list-header"><h3>{ar ? 'الملفات المرفوعة' : 'Uploaded files'}</h3><span>{academicFiles.length}</span></div>
+            {academicFiles.length === 0 && <p className="admin-empty">{ar ? 'لا توجد ملفات مرفوعة بعد.' : 'No files uploaded yet.'}</p>}
+            {academicFiles.map(item => <div className="admin-file-row" key={item.id}><span className="admin-file-icon"><FileText size={18}/></span><span className="admin-file-info"><strong>{item.fileName}</strong><small>{item.courseName} · {categoryLabel(item.category)} · {formatSize(item.fileSize)}</small></span><div><button onClick={() => openStoredFile(item)} aria-label="Preview"><Eye size={15}/></button><button onClick={() => openStoredFile(item,true)} aria-label="Download"><Download size={15}/></button><button className="danger-icon" onClick={() => void deleteStoredFile(item)} aria-label="Delete"><Trash2 size={15}/></button></div></div>)}
           </div>
         </div>
       </section>
