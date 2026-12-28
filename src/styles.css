@@ -64,3 +64,19 @@ footer{border-top:1px solid #e5ede8;display:flex;justify-content:space-between;p
 .dark .admin-section,.dark .admin-form,.dark .admin-list,.dark .course-card{background:#1b2b24;border-color:#30463a}.dark .admin-section-title h2,.dark .admin-form h3,.dark .admin-list h3,.dark .admin-list-row strong,.dark .course-card strong{color:#dcece3}.dark .admin-form input,.dark .admin-form select,.dark .admin-form textarea,.dark .admin-list-row button{background:#172520;color:#e4f1ea;border-color:#3b5145}.dark .admin-list-row{border-color:#30463a}.dark .admin-notice{background:#352f1e;border-color:#5d512c;color:#ead99b}.dark .admin-message{background:#1d3a2b;border-color:#315b43;color:#a8e6bf}.dark .course-card p,.dark .course-card small{color:#9bb2a5}
 @media(max-width:800px){.admin-columns{grid-template-columns:1fr}.course-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.admin-page{padding:24px 15px 40px}.admin-heading h1{font-size:25px}.admin-section{padding:15px}.course-grid{grid-template-columns:1fr}.admin-notice{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Course file upload and resource views */
+.pending-file-list{margin-top:13px;padding:11px;background:#eef6f0;border:1px solid #dcebe0;border-radius:9px;font-size:11px;color:#456457}
+.pending-file-list>strong,.pending-file-list>b{display:block;margin-bottom:7px}
+.pending-file-list>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #dcebe0;overflow-wrap:anywhere}
+.pending-file-list small{white-space:nowrap;color:#087f5b}.upload-hint{font-size:10px;line-height:1.7;color:#87978e;margin:12px 0 0}
+.admin-file-row,.student-file-row{display:flex;align-items:center;gap:9px;padding:11px 0;border-top:1px solid #e6eee8;min-width:0}
+.admin-file-icon{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:9px;background:#e5f4ea;color:#087f5b}
+.admin-file-info,.student-file-row>span{flex:1;min-width:0}.admin-file-info strong,.admin-file-info small,.student-file-row strong,.student-file-row small{display:block;overflow-wrap:anywhere}
+.admin-file-info strong,.student-file-row strong{font-size:11px;color:#315548}.admin-file-info small,.student-file-row small{font-size:9px;color:#8a9b92;margin-top:4px}
+.admin-file-row>div{display:flex;gap:4px;flex:none}.admin-file-row>div button,.student-file-row button{width:29px;height:29px;display:grid;place-items:center;border:1px solid #e1ebe4;background:#fff;color:#34745a;border-radius:7px;flex:none}.admin-file-row>div button.danger-icon{color:#bd4a4a}
+.course-card-clickable{cursor:pointer;transition:transform .15s,border-color .15s}.course-card-clickable:hover,.course-card-clickable:focus{transform:translateY(-2px);border-color:#8cc8a5;outline:none}
+.course-resources{max-width:900px;margin:20px auto;background:#fff;border:1px solid #e5eee8;border-radius:16px;padding:20px}.course-resources>p{font-size:12px;color:#82938b;line-height:1.8}
+.resource-group{margin-top:20px}.resource-group h3{font-size:15px;color:#087f5b;border-bottom:1px solid #e1ebe4;padding-bottom:9px}.student-file-row{padding:13px 0}.student-file-row>svg{color:#0b956a;flex:none}
+.dark .pending-file-list{background:#1c3026;border-color:#304b3a;color:#c6dbce}.dark .pending-file-list>div,.dark .admin-file-row,.dark .student-file-row{border-color:#30463a}.dark .admin-file-info strong,.dark .student-file-row strong{color:#dcece3}.dark .admin-file-row>div button,.dark .student-file-row button{background:#172520;border-color:#3b5145;color:#a9d7ba}.dark .course-resources{background:#1b2b24;border-color:#30463a}.dark .resource-group h3{border-color:#30463a}
+@media(max-width:600px){.admin-file-row{align-items:flex-start;flex-wrap:wrap}.admin-file-info{width:calc(100% - 45px)}.admin-file-row>div{margin-inline-start:42px}}
