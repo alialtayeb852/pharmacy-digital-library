@@ -17,7 +17,7 @@ class PharmacyLibraryDatabase extends Dexie {
       courses: 'id, semesterId, departmentId, code, nameAr, nameEn, createdAt, updatedAt, [semesterId+departmentId]',
     })
     this.version(3).stores({
-      academicFiles: 'id, courseId, semesterId, courseName, category, title, checksum, createdAt',
+      academicFiles: 'id, courseId, semesterId, courseName, category, title, checksum, createdAt, [courseId+checksum]',
       departments: 'id, nameAr, nameEn, createdAt',
       courses: 'id, semesterId, departmentId, code, nameAr, nameEn, createdAt, updatedAt, [semesterId+departmentId]',
     })
