@@ -33,6 +33,11 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [academicFiles, setAcademicFiles] = useState<AcademicFile[]>([])
   const [uploading, setUploading] = useState(false)
+  const [editingFileId, setEditingFileId] = useState<string | null>(null)
+  const [editFileTitle, setEditFileTitle] = useState('')
+  const [editFileCategory, setEditFileCategory] = useState<AcademicFileCategory>('lecture')
+  const [editFileCourseId, setEditFileCourseId] = useState('')
+  const [replacementFile, setReplacementFile] = useState<File | null>(null)
 
   const refresh = async () => {
     const [nextDepartments, nextCourses, nextFiles] = await Promise.all([
@@ -212,9 +217,96 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
     window.setTimeout(() => URL.revokeObjectURL(url), 60000)
   }
 
+  const startEditingFile = (item: AcademicFile) => {
+    setEditingFileId(item.id)
+    setEditFileTitle(item.title)
+    setEditFileCategory(item.category)
+    setEditFileCourseId(item.courseId)
+    setReplacementFile(null)
+  }
+
+  const cancelEditingFile = () => {
+    setEditingFileId(null)
+    setReplacementFile(null)
+  }
+
+  const saveFileDetails = async () => {
+    if (!editingFileId || !editFileTitle.trim()) return
+    const current = await db.academicFiles.get(editingFileId)
+    const targetCourse = courses.find(course => course.id === editFileCourseId)
+    if (!current || !targetCourse) return
+    const duplicate = await db.academicFiles.where('[courseId+checksum]')
+      .equals([targetCourse.id, current.checksum])
+      .filter(file => file.id !== current.id && !file.archived)
+      .first()
+    if (duplicate) {
+      setMessage(ar ? 'يوجد ملف مطابق بالفعل في المقرر المحدد. لم يتم النقل.' : 'An identical file already exists in the selected course. The file was not moved.')
+      return
+    }
+    await db.academicFiles.update(current.id, {
+      title: editFileTitle.trim(),
+      category: editFileCategory,
+      courseId: targetCourse.id,
+      semesterId: targetCourse.semesterId,
+      courseName: ar ? targetCourse.nameAr : targetCourse.nameEn,
+    })
+    setMessage(ar ? 'تم تحديث بيانات الملف.' : 'File details updated.')
+    cancelEditingFile()
+    await refresh()
+  }
+
+  const replaceStoredFile = async () => {
+    if (!editingFileId || !replacementFile) return
+    const current = await db.academicFiles.get(editingFileId)
+    const targetCourse = courses.find(course => course.id === editFileCourseId)
+    if (!current || !targetCourse || current.archived) return
+    try {
+      const checksum = await digestFile(replacementFile)
+      const duplicate = await db.academicFiles.where('[courseId+checksum]')
+        .equals([targetCourse.id, checksum])
+        .filter(file => file.id !== current.id && !file.archived)
+        .first()
+      if (duplicate) {
+        setMessage(ar ? 'النسخة الجديدة موجودة بالفعل في هذا المقرر.' : 'The replacement file already exists in this course.')
+        return
+      }
+      const now = Date.now()
+      await db.transaction('rw', db.academicFiles, async () => {
+        await db.academicFiles.add({
+          ...current,
+          id: makeId(),
+          archived: true,
+          replacedAt: now,
+          createdAt: now,
+        })
+        await db.academicFiles.update(current.id, {
+          title: editFileTitle.trim() || current.title,
+          category: editFileCategory,
+          courseId: targetCourse.id,
+          semesterId: targetCourse.semesterId,
+          courseName: ar ? targetCourse.nameAr : targetCourse.nameEn,
+          blob: replacementFile,
+          fileName: replacementFile.name,
+          fileSize: replacementFile.size,
+          mimeType: replacementFile.type || 'application/octet-stream',
+          checksum,
+          createdAt: now,
+          archived: false,
+          replacedAt: undefined,
+        })
+      })
+      setMessage(ar ? 'تم استبدال الملف، والاحتفاظ بالنسخة السابقة في سجل الإدارة.' : 'File replaced. The previous version was kept in the administration archive.')
+      cancelEditingFile()
+      await refresh()
+    } catch {
+      setMessage(ar ? 'تعذر استبدال الملف. تحقق من مساحة التخزين.' : 'Could not replace the file. Check available storage.')
+    }
+  }
+
   const deleteStoredFile = async (item: AcademicFile) => {
     if (!window.confirm(ar ? `هل تريد حذف الملف "${item.fileName}"؟` : `Delete "${item.fileName}"?`)) return
     await db.academicFiles.delete(item.id)
+    if (editingFileId === item.id) cancelEditingFile()
     setMessage(ar ? 'تم حذف الملف.' : 'File deleted.')
     await refresh()
   }
@@ -312,7 +404,51 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
           <div className="admin-list">
             <div className="course-list-header"><h3>{ar ? 'الملفات المرفوعة' : 'Uploaded files'}</h3><span>{academicFiles.length}</span></div>
             {academicFiles.length === 0 && <p className="admin-empty">{ar ? 'لا توجد ملفات مرفوعة بعد.' : 'No files uploaded yet.'}</p>}
-            {academicFiles.map(item => <div className="admin-file-row" key={item.id}><span className="admin-file-icon"><FileText size={18}/></span><span className="admin-file-info"><strong>{item.fileName}</strong><small>{item.courseName} · {categoryLabel(item.category)} · {formatSize(item.fileSize)}</small></span><div><button onClick={() => openStoredFile(item)} aria-label="Preview"><Eye size={15}/></button><button onClick={() => openStoredFile(item,true)} aria-label="Download"><Download size={15}/></button><button className="danger-icon" onClick={() => void deleteStoredFile(item)} aria-label="Delete"><Trash2 size={15}/></button></div></div>)}
+            {academicFiles.map(item => (
+              <div className="admin-file-entry" key={item.id}>
+                <div className="admin-file-row">
+                  <span className="admin-file-icon"><FileText size={18}/></span>
+                  <span className="admin-file-info">
+                    <strong>{item.title || item.fileName}</strong>
+                    <small>{item.fileName} · {item.courseName} · {categoryLabel(item.category)} · {formatSize(item.fileSize)}</small>
+                    {item.archived && <small className="archived-file-label">{ar ? 'نسخة سابقة محفوظة' : 'Archived previous version'}</small>}
+                  </span>
+                  <div>
+                    <button onClick={() => openStoredFile(item)} aria-label="Preview"><Eye size={15}/></button>
+                    <button onClick={() => openStoredFile(item,true)} aria-label="Download"><Download size={15}/></button>
+                    {!item.archived && <button onClick={() => startEditingFile(item)} aria-label="Edit file details"><Pencil size={15}/></button>}
+                    <button className="danger-icon" onClick={() => void deleteStoredFile(item)} aria-label="Delete"><Trash2 size={15}/></button>
+                  </div>
+                </div>
+                {editingFileId === item.id && !item.archived && (
+                  <div className="admin-file-editor">
+                    <label>{ar ? 'عنوان الملف' : 'File title'}</label>
+                    <input value={editFileTitle} onChange={event => setEditFileTitle(event.target.value)} />
+                    <label>{ar ? 'نوع المحتوى' : 'Content type'}</label>
+                    <select value={editFileCategory} onChange={event => setEditFileCategory(event.target.value as AcademicFileCategory)}>
+                      <option value="lecture">{ar ? 'محاضرة نظرية' : 'Lecture'}</option>
+                      <option value="practical">{ar ? 'محاضرة عملية' : 'Practical'}</option>
+                      <option value="book">{ar ? 'كتاب' : 'Book'}</option>
+                      <option value="reference">{ar ? 'مرجع / مصدر إضافي' : 'Reference / extra resource'}</option>
+                    </select>
+                    <label>{ar ? 'نقل إلى مقرر آخر (اختياري)' : 'Move to another course (optional)'}</label>
+                    <select value={editFileCourseId} onChange={event => setEditFileCourseId(event.target.value)}>
+                      {courses.map(course => <option key={course.id} value={course.id}>{ar ? course.nameAr : course.nameEn} — {ar ? semesters.find(s => s.id === course.semesterId)?.titleAr : `Semester ${course.semesterId}`}</option>)}
+                    </select>
+                    <div className="form-actions">
+                      <button className="primary-button" type="button" onClick={() => void saveFileDetails()}><Save size={15}/>{ar ? 'حفظ التعديلات' : 'Save changes'}</button>
+                      <button className="secondary-button" type="button" onClick={cancelEditingFile}>{ar ? 'إلغاء' : 'Cancel'}</button>
+                    </div>
+                    <div className="file-replacement">
+                      <label>{ar ? 'استبدال الملف بنسخة أحدث (اختياري)' : 'Replace with a newer version (optional)'}</label>
+                      <input type="file" accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.zip,.rar,.txt,.jpg,.jpeg,.png" onChange={event => setReplacementFile(event.target.files?.[0] ?? null)}/>
+                      {replacementFile && <small>{replacementFile.name} · {formatSize(replacementFile.size)}</small>}
+                      <button className="secondary-button" type="button" disabled={!replacementFile} onClick={() => void replaceStoredFile()}><Upload size={15}/>{ar ? 'استبدال مع حفظ النسخة السابقة' : 'Replace and archive previous version'}</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </section>
