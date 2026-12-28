@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Search, Sun, Moon, Languages, GraduationCap, LibraryBig, FlaskConical, BookMarked, ArrowLeft } from 'lucide-react'
 import { semesters } from './data/semesters'
 import type { Language } from './types/library'
 
 export default function App() {
+  useEffect(() => {
+    document.documentElement.classList.add('app-ready')
+    return () => document.documentElement.classList.remove('app-ready')
+  }, [])
   const [language, setLanguage] = useState<Language>('ar')
   const [dark, setDark] = useState(false)
   const [search, setSearch] = useState('')
