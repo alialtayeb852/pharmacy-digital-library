@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Search, Sun, Moon, Languages, GraduationCap, LibraryBig, FlaskConical, BookMarked, ArrowLeft, Settings, ArrowRight, Download, Eye, FileText } from 'lucide-react'
 import { semesters } from './data/semesters'
-import { db } from './db/database'
+import { localLibraryService } from './services/localLibraryService'
 import AdminPanel from './components/AdminPanel'
 import type { AcademicFile, Course, Department, Language } from './types/library'
 
@@ -22,7 +22,7 @@ export default function App() {
   const isArabic = language === 'ar'
 
   const refreshAcademicData = async () => {
-    const [d, c, files] = await Promise.all([db.departments.toArray(), db.courses.toArray(), db.academicFiles.orderBy('createdAt').reverse().toArray()])
+    const [d, c, files] = await Promise.all([localLibraryService.departments.list(), localLibraryService.courses.list(), localLibraryService.files.list()])
     setDepartments(d)
     setCourses(c)
     setAcademicFiles(files)
