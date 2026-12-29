@@ -6,6 +6,8 @@ import type { AcademicFile, Course, Department } from '../types/library'
  * UI components use these functions instead of importing Dexie directly.
  * A future cloud adapter can implement the same operations with Supabase and R2.
  */
+const makeArchiveId = () => globalThis.crypto?.randomUUID?.() ?? `archive-${Date.now()}-${Math.random().toString(16).slice(2)}`
+
 export const localLibraryService = {
   departments: {
     list: () => db.departments.orderBy('createdAt').toArray(),
@@ -42,7 +44,7 @@ export const localLibraryService = {
       await db.transaction('rw', db.academicFiles, async () => {
         await db.academicFiles.add({
           ...previous,
-          id: next.id + '-previous',
+          id: makeArchiveId(),
           archived: true,
           replacedAt: next.createdAt,
           createdAt: next.createdAt,
