@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, BookOpen, Building2, GraduationCap, Pencil, Plus, Save, Trash2, X, Upload, Download, Eye, FileText } from 'lucide-react'
-import { db } from '../db/database'
+import { localLibraryService } from '../services/localLibraryService'
 import type { AcademicFile, AcademicFileCategory, Course, Department } from '../types/library'
 import { semesters } from '../data/semesters'
 
@@ -41,9 +41,9 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
 
   const refresh = async () => {
     const [nextDepartments, nextCourses, nextFiles] = await Promise.all([
-      db.departments.orderBy('createdAt').toArray(),
-      db.courses.orderBy('createdAt').toArray(),
-      db.academicFiles.orderBy('createdAt').reverse().toArray(),
+      localLibraryService.departments.list(),
+      localLibraryService.courses.list(),
+      localLibraryService.files.list(),
     ])
     setDepartments(nextDepartments)
     setCourses(nextCourses)
@@ -65,12 +65,12 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
     event.preventDefault()
     if (!departmentAr.trim() || !departmentEn.trim()) return
     if (editingDepartment) {
-      const current = await db.departments.get(editingDepartment)
-      if (current) await db.departments.put({ ...current, nameAr: departmentAr.trim(), nameEn: departmentEn.trim() })
+      const current = await localLibraryService.departments.get(editingDepartment)
+      if (current) await localLibraryService.departments.save({ ...current, nameAr: departmentAr.trim(), nameEn: departmentEn.trim() })
       setMessage(ar ? 'تم تحديث القسم.' : 'Department updated.')
     } else {
       const id = makeId()
-      await db.departments.add({ id, nameAr: departmentAr.trim(), nameEn: departmentEn.trim(), createdAt: Date.now() })
+      await localLibraryService.departments.add({ id, nameAr: departmentAr.trim(), nameEn: departmentEn.trim(), createdAt: Date.now() })
       setDepartmentId(id)
       setCourseDepartment(id)
       setMessage(ar ? 'تمت إضافة القسم.' : 'Department added.')
@@ -86,13 +86,13 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
   }
 
   const deleteDepartment = async (item: Department) => {
-    const linked = await db.courses.where('departmentId').equals(item.id).count()
+    const linked = await localLibraryService.courses.countByDepartment(item.id)
     const prompt = linked
       ? (ar ? `القسم يحتوي على ${linked} مقرر. احذف المقررات أولاً قبل حذف القسم.` : `This department has ${linked} course(s). Delete its courses first.`)
       : (ar ? `هل تريد حذف قسم "${item.nameAr}"؟` : `Delete department "${item.nameEn}"?`)
     if (linked) { window.alert(prompt); return }
     if (!window.confirm(prompt)) return
-    await db.departments.delete(item.id)
+    await localLibraryService.departments.remove(item.id)
     if (departmentId === item.id) setDepartmentId('')
     if (courseDepartment === item.id) setCourseDepartment('')
     setMessage(ar ? 'تم حذف القسم.' : 'Department deleted.')
@@ -112,7 +112,7 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
     event.preventDefault()
     if (!courseDepartment || !courseAr.trim() || !courseEn.trim()) return
     const now = Date.now()
-    const existing = editingCourse ? await db.courses.get(editingCourse) : undefined
+    const existing = editingCourse ? await localLibraryService.courses.get(editingCourse) : undefined
     const record: Course = {
       id: editingCourse ?? makeId(),
       semesterId: selectedSemester,
@@ -125,7 +125,7 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
-    await db.courses.put(record)
+    await localLibraryService.courses.save(record)
     setMessage(ar ? (editingCourse ? 'تم تحديث المقرر.' : 'تمت إضافة المقرر.') : (editingCourse ? 'Course updated.' : 'Course added.'))
     resetCourse()
     await refresh()
@@ -144,7 +144,7 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
 
   const deleteCourse = async (item: Course) => {
     if (!window.confirm(ar ? `هل تريد حذف المقرر "${item.nameAr}"؟` : `Delete course "${item.nameEn}"?`)) return
-    await db.courses.delete(item.id)
+    await localLibraryService.courses.remove(item.id)
     setMessage(ar ? 'تم حذف المقرر.' : 'Course deleted.')
     await refresh()
   }
@@ -172,9 +172,9 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
     try {
       for (const file of pendingFiles) {
         const checksum = await digestFile(file)
-        const duplicate = await db.academicFiles.where('[courseId+checksum]').equals([course.id, checksum]).first()
+        const duplicate = await localLibraryService.files.findDuplicate(course.id, checksum)
         if (duplicate) { duplicates++; continue }
-        await db.academicFiles.add({
+        await localLibraryService.files.add({
           id: makeId(),
           courseId: course.id,
           title: file.name.replace(/\\.[^.]+$/, ''),
@@ -232,18 +232,15 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
 
   const saveFileDetails = async () => {
     if (!editingFileId || !editFileTitle.trim()) return
-    const current = await db.academicFiles.get(editingFileId)
+    const current = await localLibraryService.files.get(editingFileId)
     const targetCourse = courses.find(course => course.id === editFileCourseId)
     if (!current || !targetCourse) return
-    const duplicate = await db.academicFiles.where('[courseId+checksum]')
-      .equals([targetCourse.id, current.checksum])
-      .filter(file => file.id !== current.id && !file.archived)
-      .first()
+    const duplicate = await localLibraryService.files.findActiveDuplicate(targetCourse.id, current.checksum, current.id)
     if (duplicate) {
       setMessage(ar ? 'يوجد ملف مطابق بالفعل في المقرر المحدد. لم يتم النقل.' : 'An identical file already exists in the selected course. The file was not moved.')
       return
     }
-    await db.academicFiles.update(current.id, {
+    await localLibraryService.files.update(current.id, {
       title: editFileTitle.trim(),
       category: editFileCategory,
       courseId: targetCourse.id,
@@ -257,44 +254,34 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
 
   const replaceStoredFile = async () => {
     if (!editingFileId || !replacementFile) return
-    const current = await db.academicFiles.get(editingFileId)
+    const current = await localLibraryService.files.get(editingFileId)
     const targetCourse = courses.find(course => course.id === editFileCourseId)
     if (!current || !targetCourse || current.archived) return
     try {
       const checksum = await digestFile(replacementFile)
-      const duplicate = await db.academicFiles.where('[courseId+checksum]')
-        .equals([targetCourse.id, checksum])
-        .filter(file => file.id !== current.id && !file.archived)
-        .first()
+      const duplicate = await localLibraryService.files.findActiveDuplicate(targetCourse.id, checksum, current.id)
       if (duplicate) {
         setMessage(ar ? 'النسخة الجديدة موجودة بالفعل في هذا المقرر.' : 'The replacement file already exists in this course.')
         return
       }
       const now = Date.now()
-      await db.transaction('rw', db.academicFiles, async () => {
-        await db.academicFiles.add({
-          ...current,
-          id: makeId(),
-          archived: true,
-          replacedAt: now,
-          createdAt: now,
-        })
-        await db.academicFiles.update(current.id, {
-          title: editFileTitle.trim() || current.title,
-          category: editFileCategory,
-          courseId: targetCourse.id,
-          semesterId: targetCourse.semesterId,
-          courseName: ar ? targetCourse.nameAr : targetCourse.nameEn,
-          blob: replacementFile,
-          fileName: replacementFile.name,
-          fileSize: replacementFile.size,
-          mimeType: replacementFile.type || 'application/octet-stream',
-          checksum,
-          createdAt: now,
-          archived: false,
-          replacedAt: undefined,
-        })
-      })
+      const nextVersion: AcademicFile = {
+        ...current,
+        title: editFileTitle.trim() || current.title,
+        category: editFileCategory,
+        courseId: targetCourse.id,
+        semesterId: targetCourse.semesterId,
+        courseName: ar ? targetCourse.nameAr : targetCourse.nameEn,
+        blob: replacementFile,
+        fileName: replacementFile.name,
+        fileSize: replacementFile.size,
+        mimeType: replacementFile.type || 'application/octet-stream',
+        checksum,
+        createdAt: now,
+        archived: false,
+        replacedAt: undefined,
+      }
+      await localLibraryService.files.replace(current, nextVersion)
       setMessage(ar ? 'تم استبدال الملف، والاحتفاظ بالنسخة السابقة في سجل الإدارة.' : 'File replaced. The previous version was kept in the administration archive.')
       cancelEditingFile()
       await refresh()
@@ -305,7 +292,7 @@ export default function AdminPanel({ language, onBack }: AdminPanelProps) {
 
   const deleteStoredFile = async (item: AcademicFile) => {
     if (!window.confirm(ar ? `هل تريد حذف الملف "${item.fileName}"؟` : `Delete "${item.fileName}"?`)) return
-    await db.academicFiles.delete(item.id)
+    await localLibraryService.files.remove(item.id)
     if (editingFileId === item.id) cancelEditingFile()
     setMessage(ar ? 'تم حذف الملف.' : 'File deleted.')
     await refresh()
